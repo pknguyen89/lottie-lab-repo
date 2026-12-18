@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lottie Lab</title>
+<style>
+:root{color-scheme:light dark;--b:#c9ced6;--d:#6b7280}
+*{box-sizing:border-box}
+body{font:13px/1.45 system-ui,-apple-system,sans-serif;margin:10px;max-width:600px}
+h1{font-size:15px;margin:0 0 2px}.meta{color:var(--d);font-size:12px;margin-bottom:6px}
+.g{border:1px solid var(--b);border-radius:10px;padding:8px 10px;margin:8px 0}
+.g>h4{margin:0 0 6px;font-size:10.5px;letter-spacing:.05em;color:var(--d);font-weight:600;text-transform:uppercase}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
+button,label.btn{font:inherit;padding:3px 10px;border:1px solid var(--b);border-radius:8px;background:transparent;color:inherit;cursor:pointer;opacity:.6}
+button.on{opacity:1;border-color:currentColor;font-weight:600}
+button.act,label.btn{opacity:1}
+button:hover,label.btn:hover{border-color:currentColor}
+input[type=file]{display:none}
+input[type=text],input[type=number]{font:inherit;padding:2px 6px;border:1px solid var(--b);border-radius:6px;background:transparent;color:inherit;width:90px}
+#stage{display:inline-block;border:1px solid var(--b);border-radius:8px;line-height:0;background-image:linear-gradient(45deg,#8883 25%,transparent 25%,transparent 75%,#8883 75%),linear-gradient(45deg,#8883 25%,transparent 25%,transparent 75%,#8883 75%);background-size:14px 14px;background-position:0 0,7px 7px}
+.dim{color:var(--d)}.warn{color:#b45309}.ok{color:#15803d}.bad{color:#b91c1c}
+.sw{display:inline-block;width:22px;height:16px;border-radius:4px;border:1px solid var(--b);vertical-align:middle}
+.drop{border:1px dashed var(--b);border-radius:10px;padding:14px;text-align:center;color:var(--d)}
+.drop.over{border-color:currentColor;color:inherit}
+</style></head><body>
+<h1>Lottie Lab</h1><div class="meta" id="meta">Chưa có file</div>
+<div class="g"><h4>File</h4><div class="row"><label class="btn">📂 Chọn file<input type="file" id="pick" accept=".lottie,.json"></label><span class="dim" id="fname"></span></div><div class="drop" id="drop">Hoặc kéo thả file .lottie / .json vào đây</div></div>
+<div id="app" hidden>
+<div class="g"><h4>Xem trước</h4><div id="stage"></div><div class="dim" id="status"></div><div class="row" id="transport"></div></div>
+<div class="g"><h4 id="stateTitle">State</h4><div id="state"></div></div>
+<div class="g"><h4>Màu và nền</h4><div id="colors"></div></div>
+<div class="g"><h4>Export</h4><div id="export"></div><div class="dim" id="msg"></div></div>
+<div class="g"><h4>Tương thích</h4><div id="lint"></div></div>
+<div class="g"><h4>Player thật (dotlottie-web)</h4><div id="real"></div></div>
+</div>
+<script>window.__LOTTIE__ = null;</script>
+<script>
+const E=(function(){
+/*__ENGINE__*/
+return {Sim,frameSvg,smilSvg,listColors,bakeColors,lint,toHex,fromHex};})();
+(function(){
+const $=s=>document.querySelector(s), esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const S={anim:null,sm:null,manifest:null,themes:{},animId:'',smId:'',name:'',raw:null,isZip:false,sim:null,mode:'free',marker:'',loopOn:false,playing:true,pausedFrame:null,partialFrom:null,startedAt:0,timer:null,bg:'#ffffff',themeId:'',preset:'none',colorMap:{},size:512,ui:{colors:false,warns:false},msg:'',real:null};
+const now=()=>performance.now(), fr=()=>S.anim.fr||60, dec=b=>new TextDecoder().decode(b), enc=s=>new TextEncoder().encode(s);
+const b64ToBytes=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+// ---------- zip ----------
+async function inflate(u8){const ds=new DecompressionStream('deflate-raw');const w=ds.writable.getWriter();w.write(u8);w.close();return new Uint8Array(await new Response(ds.readable).arrayBuffer())}
+async function unzip(u8){const dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength);let e=u8.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('Không phải file zip');const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out={};for(let i=0;i<n;i++){const m=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);const name=dec(u8.subarray(p+46,p+46+nl));const ln=dv.getUint16(lo+26,true),lx=dv.getUint16(lo+28,true);const data=u8.subarray(lo+30+ln+lx,lo+30+ln+lx+cs);if(!name.endsWith('/'))out[name]=m===0?data:await inflate(data);p+=46+nl+xl+cl}return out}
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;t[n]=c>>>0}return b=>{let c=0xffffffff;for(let i=0;i<b.length;i++)c=t[(c^b[i])&255]^(c>>>8);return(c^0xffffffff)>>>0}})();
+async function deflate(u8){const cs=new CompressionStream('deflate-raw');const w=cs.writable.getWriter();w.write(u8);w.close();return new Uint8Array(await new Response(cs.readable).arrayBuffer())}
+async function zipStore(files){const parts=[],cen=[];let off=0;for(const [name,data] of files){const nm=enc(name),crc=CRC(data);let pay=data,m=0;try{const c=await deflate(data);if(c.length<data.length){pay=c;m=8}}catch(e){}const lh=new DataView(new ArrayBuffer(30));lh.setUint32(0,0x04034b50,true);lh.setUint16(4,20,true);lh.setUint16(8,m,true);lh.setUint32(14,crc,true);lh.setUint32(18,pay.length,true);lh.setUint32(22,data.length,true);lh.setUint16(26,nm.length,true);parts.push(new Uint8Array(lh.buffer),nm,pay);const ch=new DataView(new ArrayBuffer(46));ch.setUint32(0,0x02014b50,true);ch.setUint16(4,20,true);ch.setUint16(6,20,true);ch.setUint16(10,m,true);ch.setUint32(16,crc,true);ch.setUint32(20,pay.length,true);ch.setUint32(24,data.length,true);ch.setUint16(28,nm.length,true);ch.setUint32(42,off,true);cen.push(new Uint8Array(ch.buffer),nm);off+=30+nm.length+pay.length}let cs=0;for(const c of cen)cs+=c.length;const eo=new DataView(new ArrayBuffer(22));eo.setUint32(0,0x06054b50,true);eo.setUint16(8,files.length,true);eo.setUint16(10,files.length,true);eo.setUint32(12,cs,true);eo.setUint32(16,off,true);return new Blob([...parts,...cen,new Uint8Array(eo.buffer)],{type:'application/zip'})}
+// ---------- nạp ----------
+async function loadBytes(name,u8){stopTimer();S.name=name;S.raw=u8;S.isZip=u8[0]===0x50&&u8[1]===0x4b;S.manifest=null;S.themes={};S.sm=null;S.smId='';
+ if(S.isZip){const z=await unzip(u8);S.manifest=JSON.parse(dec(z['manifest.json']));S.animId=(S.manifest.initial&&S.manifest.initial.animation)||S.manifest.animations[0].id;S.anim=JSON.parse(dec(z['a/'+S.animId+'.json']));S.smId=(S.manifest.initial&&S.manifest.initial.stateMachine)||((S.manifest.stateMachines||[{}])[0].id)||'';if(S.smId&&z['s/'+S.smId+'.json'])S.sm=JSON.parse(dec(z['s/'+S.smId+'.json']));for(const t of S.manifest.themes||[])if(z['t/'+t.id+'.json'])S.themes[t.id]=JSON.parse(dec(z['t/'+t.id+'.json']))}
+ else{S.anim=JSON.parse(dec(u8));S.animId=name.replace(/\.json$/i,'')}
+ if(!S.anim||!Array.isArray(S.anim.layers))throw new Error('Không phải file Lottie hợp lệ');
+ S.sim=S.sm?new E.Sim(S.anim,S.sm,now()):null;S.mode=S.sim?'sm':'free';S.marker=(S.anim.markers&&S.anim.markers[0]&&S.anim.markers[0].cm)||'';S.loopOn=false;S.colorMap={};S.themeId='';S.preset='none';S.pausedFrame=null;S.partialFrom=null;S.playing=true;S.startedAt=now();S.msg='';
+ if(S.real){S.real=null}$('#app').hidden=false;$('#fname').textContent=name;schedule();render()}
+async function loadFile(f){try{await loadBytes(f.name,new Uint8Array(await f.arrayBuffer()))}catch(e){$('#meta').textContent='Lỗi: '+e.message}}
+$('#pick').onchange=e=>e.target.files[0]&&loadFile(e.target.files[0]);
+const dz=$('#drop');dz.ondragover=e=>{e.preventDefault();dz.classList.add('over')};dz.ondragleave=()=>dz.classList.remove('over');dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');e.dataTransfer.files[0]&&loadFile(e.dataTransfer.files[0])};
+// ---------- phát ----------
+function seg(){if(S.mode==='sm'&&S.sim)return S.sim.seg();const m=(S.anim.markers||[]).find(x=>x.cm===S.marker);return m?{t0:m.tm,t1:m.tm+m.dr,loop:S.loopOn,name:m.cm}:{t0:S.anim.ip||0,t1:S.anim.op||1,loop:S.loopOn,name:'(toàn bộ)'}}
+const isLoop=g=>!!g.loop||S.loopOn;
+function curFrame(t){const g=seg();if(!S.playing)return S.pausedFrame!=null?S.pausedFrame:g.t0;const from=S.partialFrom!=null?S.partialFrom:g.t0;let el=(t-S.startedAt)/1000*fr();const part=g.t1-from;if(S.partialFrom!=null){if(el<part)return from+el;el-=part}const full=g.t1-g.t0;return isLoop(g)?g.t0+(el%Math.max(full,1)):Math.min(g.t1,g.t0+el)}
+function stopTimer(){if(S.timer){clearTimeout(S.timer);S.timer=null}}
+function schedule(){stopTimer();if(!S.anim||!S.playing)return;const g=seg(),from=S.partialFrom!=null?S.partialFrom:g.t0;if(isLoop(g)&&S.partialFrom==null)return;S.timer=setTimeout(onEnd,(g.t1-from)/fr()*1000+40)}
+function onEnd(){if(!S.playing)return;const t=now(),g=seg();if(S.partialFrom!=null&&isLoop(g)){S.partialFrom=null;S.startedAt=t}else if(S.mode==='sm'&&S.sim&&!S.loopOn){const b=S.sim.state;S.sim.complete(t);themeReq();S.partialFrom=null;S.startedAt=t;if(S.sim.state===b){S.playing=false;S.pausedFrame=g.t1}}else{S.playing=false;S.pausedFrame=g.t1;S.partialFrom=null}schedule();render()}
+function themeReq(){if(S.sim&&S.sim.themeRequest){const id=S.sim.themeRequest;S.sim.themeRequest=null;if(S.themes[id])S.themeId=id}}
+const A={
+ play(){if(S.playing)return;const g=seg();S.playing=true;S.partialFrom=S.pausedFrame!=null&&S.pausedFrame<g.t1?S.pausedFrame:null;S.pausedFrame=null;S.startedAt=now();schedule();render()},
+ pause(){if(!S.playing)return;S.pausedFrame=Math.round(curFrame(now()));S.playing=false;S.partialFrom=null;stopTimer();render()},
+ restart(){S.playing=true;S.partialFrom=null;S.pausedFrame=null;S.startedAt=now();schedule();render()},
+ loop(){S.loopOn=!S.loopOn;A.restart()},
+ step(d){if(S.playing)A.pause();const g=seg();S.pausedFrame=Math.max(g.t0,Math.min(g.t1,(S.pausedFrame!=null?S.pausedFrame:g.t0)+Number(d)));render()},
+ mode(v){S.mode=v;A.restart()},marker(v){S.marker=v;A.restart()},
+ ctl(v){const c=JSON.parse(v),t=now(),b=S.sim.state;if(c.kind==='event')S.sim.fire(c.value,t);else S.sim.setString(c.input,c.value,t);themeReq();if(S.sim.state!==b||!S.playing){S.playing=true;S.partialFrom=null;S.pausedFrame=null;S.startedAt=t}schedule();render()},
+ bg(v){S.bg=v;render()},preset(v){S.preset=v;render()},theme(v){S.themeId=v;render()},tg(v){S.ui[v]=!S.ui[v];render()},
+ png(){savePng()},json(){exportJson()},lottie(){exportLottie()},real(){realStart()},
+ resetcolors(){S.colorMap={};render()}};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&A[b.dataset.a])A[b.dataset.a](b.dataset.v)});
+document.addEventListener('input',e=>{const i=e.target.closest('input[data-col]');if(i){S.colorMap[i.dataset.col]=i.value;S.cache='';renderStage()}if(e.target.id==='size')S.size=Math.max(16,Math.min(4096,Number(e.target.value)||512))});
+// ---------- màu ----------
+function presetMap(n){const o={};if(n==='none')return o;for(const c of E.listColors(S.anim)){if(n==='white')o[c.hex]='#ffffff';else if(n==='black')o[c.hex]='#1c1c1e';else if(n==='invert'){const v=E.fromHex(c.hex);o[c.hex]=E.toHex(v.map(x=>1-x))}}return o}
+function look(){let theme=null;const t=S.themeId&&S.themes[S.themeId];if(t){theme={};for(const r of t.rules||[])if(r.type==='Color')theme[r.id]=r.value}return{colorMap:Object.assign({},presetMap(S.preset),S.colorMap),theme}}
+const bgv=()=>S.bg==='transparent'?null:S.bg;
+// ---------- vẽ ----------
+const chip=(a,v,l,on)=>`<button class="${on?'on':''}" data-a="${a}" data-v="${esc(v)}">${on?'● ':''}${esc(l)}</button>`;
+const act=(a,l,v='')=>`<button class="act" data-a="${a}" data-v="${esc(v)}">${l}</button>`;
+function renderStage(){const g=seg(),f=Math.round(curFrame(now())),lk=look();const sig=[S.name,S.mode,g.name,S.playing,S.pausedFrame,S.partialFrom,S.startedAt,isLoop(g),S.bg,S.themeId,S.preset,JSON.stringify(S.colorMap)].join('|');if(S.cache!==sig){S.cache=sig;$('#stage').innerHTML=S.playing?E.smilSvg(S.anim,S.partialFrom!=null?S.partialFrom:g.t0,g.t1,isLoop(g),lk,260,bgv()):E.frameSvg(S.anim,S.pausedFrame!=null?S.pausedFrame:g.t0,lk,260,bgv())}
+ $('#status').textContent=`${S.playing?'▶':'⏸'} ${g.name} · ${g.t0}–${g.t1} · ${isLoop(g)?'lặp':'1 lần'} · frame ${f} (${(f/fr()).toFixed(2)} s)${S.playing?' ≈':''}`}
+function render(){const a=S.anim,g=seg();$('#meta').textContent=`${S.name} · ${a.w}×${a.h} · ${fr()} fps · ${(a.markers||[]).length} marker${S.sim?' · '+Object.keys(S.sim.states).length+' state':''}`;
+ renderStage();
+ $('#transport').innerHTML=chip('play','','▶ Play',S.playing)+chip('pause','','⏸ Pause',!S.playing)+chip('loop','','🔁 Loop',S.loopOn)+act('restart','⏮')+act('step','◀ −1',-1)+act('step','+1 ▶',1)+act('png','💾 PNG');
+ let st='';if(S.sim){st+=`<div class="row">${chip('mode','sm','State machine',S.mode==='sm')}${chip('mode','free','Marker',S.mode==='free')}</div>`}
+ if(S.mode==='sm'&&S.sim){$('#stateTitle').textContent='State';st+=`<div class="row">${S.sim.controls().map(c=>chip('ctl',JSON.stringify(c),c.value,S.sim.state===c.value)).join('')}</div><div class="dim">${S.sim.state.includes('>')?'⏳ ':''}${esc(S.sim.log.slice(-5).join(' → '))}</div>`}
+ else{$('#stateTitle').textContent='Đoạn (marker)';const ms=a.markers||[];st+=ms.length?`<div class="row">${ms.map(m=>chip('marker',m.cm,m.cm,S.marker===m.cm)).join('')}</div>`:'<div class="dim">File không có marker: phát toàn bộ timeline.</div>'}
+ $('#state').innerHTML=st;
+ const cols=E.listColors(a),lk=look(),tids=Object.keys(S.themes);
+ let c=`<div class="row"><span class="dim">Nền</span>${chip('bg','#ffffff','Trắng',S.bg==='#ffffff')}${chip('bg','#1c1c1e','Đen',S.bg==='#1c1c1e')}${chip('bg','#808080','Xám',S.bg==='#808080')}${chip('bg','transparent','Trong suốt',S.bg==='transparent')}</div>
+ <div class="row"><span class="dim">Màu</span>${chip('preset','none','Gốc',S.preset==='none')}${chip('preset','white','Trắng',S.preset==='white')}${chip('preset','black','Đen',S.preset==='black')}${chip('preset','invert','Đảo',S.preset==='invert')}</div>`;
+ if(tids.length)c+=`<div class="row"><span class="dim">Theme</span>${chip('theme','','Không',S.themeId==='')}${tids.map(t=>chip('theme',t,t,S.themeId===t)).join('')}</div>`;
+ c+=`<div class="row">${act('tg',(S.ui.colors?'▾ ':'▸ ')+'Chỉnh từng màu ('+cols.length+')','colors')}${Object.keys(S.colorMap).length?act('resetcolors','↺ Đặt lại'):''}</div>`;
+ if(S.ui.colors)c+=cols.slice(0,16).map(x=>{const eff=(lk.colorMap&&lk.colorMap[x.hex])||x.hex;return`<div class="row"><input type="color" data-col="${x.hex}" value="${eff}"><span class="dim">${x.hex} ×${x.uses}${x.slot?' · '+esc(x.slot):''}</span></div>`}).join('');
+ $('#colors').innerHTML=c;
+ $('#export').innerHTML=`<div class="row">${act('json','⬇ .json')}${act('lottie','⬇ .lottie')}<span class="dim">PNG</span><input id="size" type="number" value="${S.size}" min="16" max="4096"><span class="dim">px</span></div>`;
+ $('#msg').textContent=S.msg;
+ const w=E.lint(a);$('#lint').innerHTML=`<div class="row">${act('tg',(S.ui.warns?'▾ ':'▸ ')+(w.length?'⚠ '+w.length+' cảnh báo':'✔ Qua quét Web / Android / iOS'),'warns')}</div>`+(S.ui.warns?w.map(x=>`<div class="dim">• ${esc(x)}</div>`).join(''):'');
+ renderReal()}
+// ---------- PNG / export ----------
+function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+const stem=()=>S.name.replace(/\.(lottie|json)$/i,'');
+async function savePng(){const f=Math.round(curFrame(now())),size=S.size,svg=E.frameSvg(S.anim,f,look(),size,bgv());const img=new Image();const u=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=u});const h=Math.round(size*S.anim.h/S.anim.w),cv=document.createElement('canvas');cv.width=size;cv.height=h;cv.getContext('2d').drawImage(img,0,0,size,h);URL.revokeObjectURL(u);cv.toBlob(b=>{const g=seg();download(b,`${stem()}_${(g.name||'frame').replace(/[^A-Za-z0-9_>.-]+/g,'_')}_f${f}.png`);S.msg=`Đã lưu PNG ${size}px, frame ${f}${S.playing?' (đang chạy: Pause trước để lấy đúng frame)':''}`;$('#msg').textContent=S.msg},'image/png')}
+function exportJson(){const o=E.bakeColors(S.anim,look(),false);download(new Blob([JSON.stringify(o)],{type:'application/json'}),stem()+'_lab.json');S.msg='Đã tải '+stem()+'_lab.json';$('#msg').textContent=S.msg}
+async function exportLottie(){const man=S.manifest?JSON.parse(JSON.stringify(S.manifest)):{version:'2',animations:[{id:S.animId}]};man.generator='lottie-lab';if(S.themeId&&man.animations&&man.animations[0]&&S.themes[S.themeId])man.animations[0].initialTheme=S.themeId;const files=[['manifest.json',enc(JSON.stringify(man))],['a/'+S.animId+'.json',enc(JSON.stringify(E.bakeColors(S.anim,look(),true)))]];if(S.sm&&S.smId)files.push(['s/'+S.smId+'.json',enc(JSON.stringify(S.sm))]);for(const t of Object.keys(S.themes))files.push(['t/'+t+'.json',enc(JSON.stringify(S.themes[t]))]);download(await zipStore(files),stem()+'_lab.lottie');S.msg='Đã tải '+stem()+'_lab.lottie';$('#msg').textContent=S.msg}
+// ---------- player thật ----------
+function renderReal(){const el=$('#real');if(S.real&&el.dataset.n===S.name)return;el.dataset.n=S.name;el.innerHTML=`<div class="row">${act('real','▶ Chạy bằng dotlottie-web')}<span class="dim" id="realst">Cần mạng (tải thư viện từ cdn.jsdelivr.net)</span></div><canvas id="rc" width="260" height="260" style="border:1px solid var(--b);border-radius:8px;display:none"></canvas><div class="row" id="rctl"></div>`}
+async function realStart(){const st=$('#realst');st.textContent='Đang tải thư viện…';const to=setTimeout(()=>{if(!S.real)st.textContent='Lỗi: quá 10 giây (kiểm tra mạng / CDN)'},10000);try{const {DotLottie}=await import('https://cdn.jsdelivr.net/npm/@lottiefiles/dotlottie-web@0.84.0/+esm');DotLottie.setWasmUrl('https://cdn.jsdelivr.net/npm/@lottiefiles/dotlottie-web@0.84.0/dist/dotlottie-player.wasm');const cv=$('#rc');cv.style.display='block';const data=S.isZip?S.raw.buffer.slice(S.raw.byteOffset,S.raw.byteOffset+S.raw.byteLength):JSON.parse(dec(S.raw));const p=new DotLottie({canvas:cv,data,autoplay:true,loop:!S.smId});S.real=p;p.addEventListener('loadError',e=>{st.textContent='Lỗi nạp file'});p.addEventListener('load',()=>{clearTimeout(to);st.textContent='Player thật đã nạp';if(S.smId){p.stateMachineLoad(S.smId);p.stateMachineStart();const cs=S.sim?S.sim.controls():[];$('#rctl').innerHTML=cs.map(c=>`<button class="act" data-rc='${esc(JSON.stringify(c))}'>${esc(c.value)}</button>`).join('')+'<span class="dim" id="rcs"></span>';setInterval(()=>{const e=$('#rcs');if(e)e.textContent='State: '+p.stateMachineGetCurrentState()},100)}})}catch(e){st.textContent='Lỗi: '+e.message}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-rc]');if(b&&S.real){const c=JSON.parse(b.dataset.rc);if(c.kind==='event')S.real.stateMachineFireEvent(c.value);else S.real.stateMachineSetStringInput(c.input,c.value)}});
+window.__lab={S,A,E};
+if(window.__LOTTIE__&&window.__LOTTIE__.b64)loadBytes(window.__LOTTIE__.name||'anim.lottie',b64ToBytes(window.__LOTTIE__.b64)).catch(e=>{$('#meta').textContent='Lỗi: '+e.message});
+})();
+</script></body></html>

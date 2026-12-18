@@ -7,7 +7,7 @@
     {
       "name": "lottie-lab",
       "source": "./",
-      "description": "Panel xem trực tiếp anim Lottie / dotLottie: chuyển state, màu / theme, play / pause / loop, lưu PNG, export .json / .lottie, kiểm trên dotlottie web / iOS / Android",
+      "description": "Lottie Lab: xem, thử state machine, màu / theme, lưu PNG, export anim Lottie / dotLottie. Panel trong Claude Code (/lottie-lab), trang tương tác trong Chat (skill lottie-preview)",
       "author": {
         "name": "pknguyen89"
       },
