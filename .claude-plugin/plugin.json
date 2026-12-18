@@ -1,1 +1,19 @@
-{ "name": "lottie-lab", "version": "0.1.0", "description": "Panel xem trực tiếp anim Lottie / dotLottie: chuyển state, màu / theme, play / pause / loop, lưu PNG, export .json / .lottie, kiểm trên dotlottie web / iOS / Android", "types": "./types/index.d.ts" }
+{
+  "name": "lottie-lab",
+  "version": "0.1.0",
+  "description": "Panel xem trực tiếp anim Lottie / dotLottie: chuyển state, màu / theme, play / pause / loop, lưu PNG, export .json / .lottie, kiểm trên dotlottie web / iOS / Android",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "pknguyen89"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/pknguyen89/lottie-lab-repo",
+  "repository": "https://github.com/pknguyen89/lottie-lab-repo",
+  "keywords": [
+    "lottie",
+    "dotlottie",
+    "animation",
+    "preview",
+    "state-machine"
+  ]
+}

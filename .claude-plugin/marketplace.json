@@ -1,5 +1,25 @@
 {
   "name": "lottie-lab",
-  "owner": { "name": "Lottie Lab" },
-  "plugins": [{ "name": "lottie-lab", "source": "./" }]
+  "owner": {
+    "name": "pknguyen89"
+  },
+  "plugins": [
+    {
+      "name": "lottie-lab",
+      "source": "./",
+      "description": "Panel xem trực tiếp anim Lottie / dotLottie: chuyển state, màu / theme, play / pause / loop, lưu PNG, export .json / .lottie, kiểm trên dotlottie web / iOS / Android",
+      "author": {
+        "name": "pknguyen89"
+      },
+      "license": "MIT",
+      "keywords": [
+        "lottie",
+        "dotlottie",
+        "animation",
+        "preview",
+        "state-machine"
+      ]
+    }
+  ],
+  "description": "Lottie Lab: panel xem, thử state machine, màu / theme và export anim Lottie / dotLottie trong Claude Code"
 }
