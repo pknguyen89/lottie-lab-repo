@@ -51,3 +51,7 @@ Chrome, Chromium hoặc Edge (lưu PNG); `tar` (macOS, Windows) hoặc `unzip` v
 ## Phát triển
 
 Trang `skills/lottie-preview/lottie-lab.html` được dựng từ `template.html` và `hooks/engine.ts`: chạy `node tools/build-chat-html.mjs` (Node 24+) sau khi sửa engine hoặc template.
+
+## Gửi danh mục
+
+Hồ sơ gửi danh mục plugin (nội dung điền form, quyền và lệnh chạy, ảnh chụp, hướng dẫn người duyệt): `submission/`. Quyền riêng tư: `PRIVACY.md`. Bảo mật: `SECURITY.md`.

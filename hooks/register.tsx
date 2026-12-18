@@ -77,9 +77,13 @@ async function detectCaps($: Any) {
 }
 const caps = () => R.caps || { os: '', win: false, chrome: '', tmp: '/tmp', py: '', read: '', write: '', picker: '', check: false }
 const fileUrl = (p: string) => (caps().win ? 'file:///' + p.replace(/\\/g, '/') : 'file://' + p)
+// cmd.exe hiểu & | < > ^ % ! " là ký tự điều khiển: đường dẫn chứa chúng thì không đưa vào cmd /c
+const unsafeForCmd = (p: string) => /[&|<>^%!"]/.test(p)
+const safeName = (n: string) => n.replace(/[^\p{L}\p{N}._ ()-]+/gu, '_')
 const run = ($: Any, argv: string[], init?: Any) => $.process.run(argv, { timeoutMs: 30000, ...init })
-async function mkdirp($: Any, dir: string) { try { await run($, caps().win ? ['cmd', '/c', 'mkdir', dir] : ['mkdir', '-p', dir]) } catch { /* đã có */ } }
+async function mkdirp($: Any, dir: string) { if (caps().win && unsafeForCmd(dir)) return; try { await run($, caps().win ? ['cmd', '/c', 'mkdir', dir] : ['mkdir', '-p', dir]) } catch { /* đã có */ } }
 async function rmf($: Any, path: string, isDir = false) {
+  if (caps().win && unsafeForCmd(path)) return
   try { await run($, caps().win ? ['cmd', '/c', isDir ? 'rmdir /s /q' : 'del /f /q', path] : ['rm', isDir ? '-rf' : '-f', path]) } catch { /* bỏ qua */ }
 }
 // đọc / ghi file zip: tar (bsdtar, có sẵn trên macOS và Windows), unzip / zip, hoặc python3
@@ -317,7 +321,7 @@ async function savePng($: Any, p: Prefs) {
     const size = Math.max(16, Math.min(4096, Math.round(p.size) || 512))
     const dir = p.exportDir || dirname(R.loadedPath)
     const tag = (g.name || 'frame').replace(/[^A-Za-z0-9_>.-]+/g, '_')
-    const out = `${dir}/${stem(R.loadedPath)}_${tag}_f${Number.isInteger(f) ? f : f.toFixed(1)}.png`
+    const out = `${dir}/${safeName(stem(R.loadedPath))}_${tag}_f${Number.isInteger(f) ? f : f.toFixed(1)}.png`
     const tmp = `${caps().tmp}/lottie-lab-${now}.svg`
     await $.fs.write(tmp, frameSvg(R.anim, f, lookOf(p), size, bgOf(p)))
     await mkdirp($, dir)
@@ -337,7 +341,7 @@ async function exportFile($: Any, p: Prefs, kind: 'json' | 'lottie') {
     const dir = p.exportDir || dirname(R.loadedPath)
     const look = lookOf(p)
     const baked = bakeColors(R.anim, look, kind === 'lottie')
-    const base = stem(R.loadedPath) + '_lab'
+    const base = safeName(stem(R.loadedPath)) + '_lab'
     if (kind === 'json') {
       const out = `${dir}/${base}.json`
       await $.fs.write(out, JSON.stringify(baked))
