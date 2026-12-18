@@ -1,5 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
+type Any = any
+
 const PANE = {
   plugin: 'lottie-lab',
   component: 'Pane',
@@ -75,5 +77,44 @@ test('máy không phải macOS: ẩn nút chọn file, PNG, export .lottie và p
   for (let i = 0; i < 20; i++) await ui.find({ type: 'Text' })
   expect(await ui.find({ type: 'Button', text: /Thêm file/ })).toBeUndefined()
   expect(await ui.find({ type: 'Button', text: /Làm mới/ })).toBeTruthy()
+  await ui.unmount()
+})
+
+const LOADED = (on: Any) => {
+  on('fs.list', () => ({ value: [{ name: 't.json', kind: 'file', size: 1, mtimeMs: 0, isLink: false }] }))
+  on('fs.read', () => ({ value: JSON.stringify(ANIM) }))
+  on('clock.now', () => ({ value: 1000 }))
+  on('clock.after', () => ({ value: undefined }))
+  on('state.get', () => ({ value: { value: { shape: 'prefs-1', value: { dir: '/x', path: '/x/t.json', bg: '#ffffff', themeId: '', preset: 'none', colorMap: {}, exportDir: '', size: 512 } }, version: 1 } }))
+}
+const RUN = (os: string) => (_: Any, e: Any) => {
+  const a: string[] = e.argv
+  const out = (stdout: string, exitCode = 0) => ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
+  if (a[0] === 'tar' && a[1] === '--version') return out(os === 'Windows_NT' || os === 'Darwin' ? 'bsdtar 3.7.4 - libarchive 3.7.4' : 'tar (GNU tar) 1.35')
+  if (a[0] === 'cmd') return out('C:\\Users\\u\\AppData\\Local\\Temp')
+  if (a[0] === 'where' || a[0] === 'which') return os === 'Linux' ? out('', 1) : out('C:\\tool.exe')
+  return out(os)
+}
+test('Windows: có chọn file (PowerShell), PNG (Chrome / Edge), export .lottie (tar)', async ($, on) => {
+  on('session.machine', () => ({ value: { sysname: 'Windows_NT', release: '10.0', machine: 'x64', packageManagers: [], runtimes: [] } }))
+  on('process.run', RUN('Windows_NT'))
+  on('fs.exists', () => ({ value: true }))
+  LOADED(on)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  for (let i = 0; i < 60 && !(await ui.find({ type: 'Button', text: /PNG/ })); i++) { /* chờ */ }
+  for (const re of [/Thêm file/, /PNG/, /\.lottie/]) expect(await ui.find({ type: 'Button', text: re })).toBeTruthy()
+  expect(await ui.find({ type: 'Button', text: /Kiểm cả 3/ })).toBeUndefined()
+  await ui.unmount()
+})
+test('điện thoại: có khung xem trước và nút bấm, không có ô nhập', async ($, on) => {
+  on('session.machine', () => ({ value: { sysname: 'Linux', release: '6', machine: 'x86_64', packageManagers: [], runtimes: [] } }))
+  on('process.run', RUN('Linux'))
+  on('fs.exists', () => ({ value: false }))
+  LOADED(on)
+  const ui = await $.ui.mount({ ...PANE, surface: 'mobile' })
+  for (let i = 0; i < 60 && !(await ui.find({ type: 'Svg' })); i++) { /* chờ */ }
+  expect(await ui.find({ type: 'Svg' })).toBeTruthy()
+  expect(await ui.find({ type: 'Button', text: /Play/ })).toBeTruthy()
+  expect((await ui.findAll({ type: 'Input' })).length).toBe(0)
   await ui.unmount()
 })

@@ -1,6 +1,6 @@
 {
   "name": "lottie-lab",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Lottie Lab: xem, thử state machine, màu / theme, lưu PNG, export anim Lottie / dotLottie. Panel trong Claude Code (/lottie-lab), trang tương tác trong Chat (skill lottie-preview)",
   "types": "./types/index.d.ts",
   "author": {

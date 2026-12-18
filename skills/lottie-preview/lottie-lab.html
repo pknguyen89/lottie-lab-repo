@@ -12,6 +12,9 @@ h1{font-size:15px;margin:0 0 2px}.meta{color:var(--d);font-size:12px;margin-bott
 button,label.btn{font:inherit;padding:3px 10px;border:1px solid var(--b);border-radius:8px;background:transparent;color:inherit;cursor:pointer;opacity:.6}
 button.on{opacity:1;border-color:currentColor;font-weight:600}
 button.act,label.btn{opacity:1}
+@media (pointer:coarse){button,label.btn{padding:9px 14px;min-height:40px;font-size:14px}input[type=number],input[type=text]{padding:8px;font-size:16px}.row{gap:8px}}
+textarea{width:100%;font:11px ui-monospace,monospace;border:1px solid var(--b);border-radius:6px;background:transparent;color:inherit}
+.out img{max-width:100%;border:1px solid var(--b);border-radius:8px;display:block;margin:6px 0}
 button:hover,label.btn:hover{border-color:currentColor}
 input[type=file]{display:none}
 input[type=text],input[type=number]{font:inherit;padding:2px 6px;border:1px solid var(--b);border-radius:6px;background:transparent;color:inherit;width:90px}
@@ -22,12 +25,12 @@ input[type=text],input[type=number]{font:inherit;padding:2px 6px;border:1px soli
 .drop.over{border-color:currentColor;color:inherit}
 </style></head><body>
 <h1>Lottie Lab</h1><div class="meta" id="meta">Chưa có file</div>
-<div class="g"><h4>File</h4><div class="row"><label class="btn">📂 Chọn file<input type="file" id="pick" accept=".lottie,.json"></label><span class="dim" id="fname"></span></div><div class="drop" id="drop">Hoặc kéo thả file .lottie / .json vào đây</div></div>
+<div class="g"><h4>File</h4><div class="row"><label class="btn">📂 Chọn file<input type="file" id="pick"></label><span class="dim" id="fname"></span></div><div class="drop" id="drop">Hoặc kéo thả file .lottie / .json vào đây</div></div>
 <div id="app" hidden>
 <div class="g"><h4>Xem trước</h4><div id="stage"></div><div class="dim" id="status"></div><div class="row" id="transport"></div></div>
 <div class="g"><h4 id="stateTitle">State</h4><div id="state"></div></div>
 <div class="g"><h4>Màu và nền</h4><div id="colors"></div></div>
-<div class="g"><h4>Export</h4><div id="export"></div><div class="dim" id="msg"></div></div>
+<div class="g"><h4>Export</h4><div id="export"></div><div class="dim" id="msg"></div><div class="out" id="out"></div></div>
 <div class="g"><h4>Tương thích</h4><div id="lint"></div></div>
 <div class="g"><h4>Player thật (dotlottie-web)</h4><div id="real"></div></div>
 </div>
@@ -586,6 +589,7 @@ const A={
  mode(v){S.mode=v;A.restart()},marker(v){S.marker=v;A.restart()},
  ctl(v){const c=JSON.parse(v),t=now(),b=S.sim.state;if(c.kind==='event')S.sim.fire(c.value,t);else S.sim.setString(c.input,c.value,t);themeReq();if(S.sim.state!==b||!S.playing){S.playing=true;S.partialFrom=null;S.pausedFrame=null;S.startedAt=t}schedule();render()},
  bg(v){S.bg=v;render()},preset(v){S.preset=v;render()},theme(v){S.themeId=v;render()},tg(v){S.ui[v]=!S.ui[v];render()},
+ copy(){const t=$('#outtext');if(!t)return;const ok=()=>{S.msg='Đã sao chép';$('#msg').textContent=S.msg};if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t.value).then(ok,()=>{t.select();document.execCommand('copy');ok()});else{t.select();document.execCommand('copy');ok()}},
  png(){savePng()},json(){exportJson()},lottie(){exportLottie()},real(){realStart()},
  resetcolors(){S.colorMap={};render()}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&A[b.dataset.a])A[b.dataset.a](b.dataset.v)});
@@ -618,7 +622,9 @@ function render(){const a=S.anim,g=seg();$('#meta').textContent=`${S.name} · ${
  const w=E.lint(a);$('#lint').innerHTML=`<div class="row">${act('tg',(S.ui.warns?'▾ ':'▸ ')+(w.length?'⚠ '+w.length+' cảnh báo':'✔ Qua quét Web / Android / iOS'),'warns')}</div>`+(S.ui.warns?w.map(x=>`<div class="dim">• ${esc(x)}</div>`).join(''):'');
  renderReal()}
 // ---------- PNG / export ----------
-function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);try{a.click()}catch(e){}a.remove();showOut(blob,name,u)}
+async function blobB64(b){const u=new Uint8Array(await b.arrayBuffer());let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)}
+async function showOut(blob,name,url){const el=$('#out');let h=`<div class="row"><a class="btn" href="${url}" download="${esc(name)}">⬇ Tải ${esc(name)}</a>`;if(blob.type==='image/png'){h+=`</div><img src="${url}" alt="${esc(name)}"><div class="dim">Không tải được? Nhấn giữ ảnh để lưu.</div>`}else{const isJson=blob.type==='application/json',text=isJson?await blob.text():await blobB64(blob);h+=`<button class="act" data-a="copy">📋 Sao chép${isJson?'':' (base64)'}</button></div><textarea id="outtext" readonly rows="4">${esc(text.slice(0,300000))}</textarea><div class="dim">${isJson?'Không tải được? Sao chép rồi dán vào file .json.':'Không tải được? Sao chép base64, giải mã rồi lưu thành file .lottie.'}</div>`}el.innerHTML=h}
 const stem=()=>S.name.replace(/\.(lottie|json)$/i,'');
 async function savePng(){const f=Math.round(curFrame(now())),size=S.size,svg=E.frameSvg(S.anim,f,look(),size,bgv());const img=new Image();const u=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));await new Promise((ok,no)=>{img.onload=ok;img.onerror=no;img.src=u});const h=Math.round(size*S.anim.h/S.anim.w),cv=document.createElement('canvas');cv.width=size;cv.height=h;cv.getContext('2d').drawImage(img,0,0,size,h);URL.revokeObjectURL(u);cv.toBlob(b=>{const g=seg();download(b,`${stem()}_${(g.name||'frame').replace(/[^A-Za-z0-9_>.-]+/g,'_')}_f${f}.png`);S.msg=`Đã lưu PNG ${size}px, frame ${f}${S.playing?' (đang chạy: Pause trước để lấy đúng frame)':''}`;$('#msg').textContent=S.msg},'image/png')}
 function exportJson(){const o=E.bakeColors(S.anim,look(),false);download(new Blob([JSON.stringify(o)],{type:'application/json'}),stem()+'_lab.json');S.msg='Đã tải '+stem()+'_lab.json';$('#msg').textContent=S.msg}

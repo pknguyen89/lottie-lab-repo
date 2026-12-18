@@ -35,30 +35,69 @@ const R: Any = {
   caps: null as Any, capsBusy: false,
 }
 
-const dirname = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) || '/' : '.')
-const basename = (p: string) => p.slice(p.lastIndexOf('/') + 1)
+const lastSep = (p: string) => Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'))
+const dirname = (p: string) => { const i = lastSep(p); return i > 0 ? p.slice(0, i) : i === 0 ? '/' : '.' }
+const basename = (p: string) => p.slice(lastSep(p) + 1)
 const stem = (p: string) => basename(p).replace(/\.(lottie|json)$/i, '')
 const fr = () => (R.anim && R.anim.fr) || 60
 const sec = (f: number) => (f / fr()).toFixed(2) + ' s'
 
-// ---------- khả năng của máy (macOS, Linux, cloud): nút nào không chạy được thì ẩn ----------
+// ---------- khả năng của máy (macOS, Windows, Linux, cloud): nút nào không chạy được thì ẩn ----------
+const MAC_EDGE = '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'
+const WIN_BROWSERS = ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe', 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe']
+const PY_LIST = 'import sys,zipfile;print("\\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))'
+const PY_READ = 'import sys,zipfile;sys.stdout.write(zipfile.ZipFile(sys.argv[1]).read(sys.argv[2]).decode("utf-8"))'
+const PY_WRITE = 'import os,sys,zipfile\nout=sys.argv[1]\nz=zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED)\nfor p in sys.argv[2:]:\n  if os.path.isdir(p):\n    for r,_,fs in os.walk(p):\n      for f in sorted(fs): z.write(os.path.join(r,f))\n  else: z.write(p)\nz.close()'
 async function detectCaps($: Any) {
   const sh = async (argv: string[]) => { try { return await $.process.run(argv, { timeoutMs: 8000 }) } catch { return { exitCode: 1, stdout: '', stderr: '' } } }
-  const has = async (cmd: string) => { const r = await sh(['which', cmd]); return r.exitCode === 0 ? String(r.stdout).trim() : '' }
-  const os = String((await sh(['uname', '-s'])).stdout).trim()
+  let os = ''
+  try { os = String((await $.session.machine()).sysname || '') } catch { /* dùng uname bên dưới */ }
+  if (!os) os = String((await sh(['uname', '-s'])).stdout).trim()
+  const win = os.startsWith('Windows')
+  const has = async (cmd: string) => { const r = await sh([win ? 'where' : 'which', cmd]); return r.exitCode === 0 ? (String(r.stdout).split('\n')[0] || '').trim() : '' }
   let chrome = ''
-  if (os === 'Darwin' && (await $.fs.exists(MAC_CHROME).catch(() => false))) chrome = MAC_CHROME
-  for (const c of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']) { if (chrome) break; chrome = await has(c) }
+  for (const c of os === 'Darwin' ? [MAC_CHROME, MAC_EDGE] : win ? WIN_BROWSERS : []) { if (await $.fs.exists(c).catch(() => false)) { chrome = c; break } }
+  for (const c of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'chrome', 'msedge']) { if (chrome) break; chrome = await has(c) }
+  const tv = await sh(['tar', '--version'])
+  const bsdtar = tv.exitCode === 0 && /bsdtar|libarchive/i.test(String(tv.stdout))
+  const py = (await has('python3')) || (await has('python'))
+  const unzip = !!(await has('unzip')), zip = !!(await has('zip'))
+  const picker = os === 'Darwin' ? (await has('osascript') ? 'osascript' : '') : win ? ((await has('powershell')) ? 'powershell' : '') : (await has('zenity') ? 'zenity' : '')
+  let tmp = '/tmp'
+  if (win) { const t = String((await sh(['cmd', '/c', 'echo %TEMP%'])).stdout).trim(); tmp = t && !t.includes('%') ? t : 'C:\\Windows\\Temp' }
   R.caps = {
-    os, chrome,
-    zip: !!(await has('zip')), unzip: !!(await has('unzip')),
-    osascript: os === 'Darwin' && !!(await has('osascript')),
+    os, win, chrome, tmp, py,
+    read: bsdtar ? 'tar' : unzip ? 'unzip' : py ? 'python' : '',
+    write: bsdtar ? 'tar' : zip ? 'zip' : py ? 'python' : '',
+    picker,
     check: os === 'Darwin' && (await $.fs.exists('/tmp/lottie-test/work').catch(() => false)),
   }
   R.capsBusy = false
   $.ui.invalidate('ui.render')
 }
-const caps = () => R.caps || { os: '', chrome: '', zip: false, unzip: false, osascript: false, check: false }
+const caps = () => R.caps || { os: '', win: false, chrome: '', tmp: '/tmp', py: '', read: '', write: '', picker: '', check: false }
+const fileUrl = (p: string) => (caps().win ? 'file:///' + p.replace(/\\/g, '/') : 'file://' + p)
+const run = ($: Any, argv: string[], init?: Any) => $.process.run(argv, { timeoutMs: 30000, ...init })
+async function mkdirp($: Any, dir: string) { try { await run($, caps().win ? ['cmd', '/c', 'mkdir', dir] : ['mkdir', '-p', dir]) } catch { /* đã có */ } }
+async function rmf($: Any, path: string, isDir = false) {
+  try { await run($, caps().win ? ['cmd', '/c', isDir ? 'rmdir /s /q' : 'del /f /q', path] : ['rm', isDir ? '-rf' : '-f', path]) } catch { /* bỏ qua */ }
+}
+// đọc / ghi file zip: tar (bsdtar, có sẵn trên macOS và Windows), unzip / zip, hoặc python3
+async function zipList($: Any, path: string): Promise<string[]> {
+  const m = caps().read
+  const argv = m === 'tar' ? ['tar', '-tf', path] : m === 'unzip' ? ['unzip', '-Z1', path] : ['python3', '-c', PY_LIST, path]
+  return String((await run($, argv)).stdout).split(/\r?\n/).map(x => x.trim()).filter(Boolean)
+}
+async function zipRead($: Any, path: string, name: string): Promise<string> {
+  const m = caps().read
+  const argv = m === 'tar' ? ['tar', '-xOf', path, name] : m === 'unzip' ? ['unzip', '-p', path, name] : ['python3', '-c', PY_READ, path, name]
+  return String((await run($, argv, { timeoutMs: 20000 })).stdout)
+}
+async function zipWrite($: Any, out: string, cwd: string, parts: string[]) {
+  const m = caps().write
+  const argv = m === 'tar' ? ['tar', '--format', 'zip', '-cf', out, ...parts] : m === 'zip' ? ['zip', '-X', '-q', '-r', out, ...parts] : ['python3', '-c', PY_WRITE, out, ...parts]
+  return run($, argv, { cwd, timeoutMs: 20000 })
+}
 
 // ---------- nạp file ----------
 async function loadFile($: Any, path: string) {
@@ -75,10 +114,9 @@ async function loadFile($: Any, path: string) {
       anim = JSON.parse(await $.fs.read(path))
       R.kind = 'json'
     } else {
-      if (!caps().unzip) throw new Error('máy này không có lệnh unzip để đọc .lottie (dùng file .json)')
-      const sh = (argv: string[]) => $.process.run(argv, { timeoutMs: 20000 })
-      const names: string[] = (await sh(['unzip', '-Z1', path])).stdout.split('\n').filter(Boolean)
-      const rd = async (n: string) => (await sh(['unzip', '-p', path, n])).stdout
+      if (!caps().read) throw new Error('máy này không có tar / unzip / python3 để đọc .lottie (dùng file .json)')
+      const names: string[] = await zipList($, path)
+      const rd = (n: string) => zipRead($, path, n)
       manifest = JSON.parse(await rd('manifest.json'))
       animId = manifest.initial?.animation || manifest.animations?.[0]?.id
       anim = JSON.parse(await rd('a/' + animId + '.json'))
@@ -121,19 +159,26 @@ async function pickFile($: Any, p: Prefs) {
   R.msg = 'Đang mở hộp thoại chọn file…'
   $.ui.invalidate('ui.render')
   const ask = async (withDefault: boolean) => {
-    const def = withDefault && p.dir ? ` default location (POSIX file "${p.dir.replace(/"/g, '')}")` : ''
-    return $.process.run(['osascript', '-e', `POSIX path of (choose file with prompt "Chọn file Lottie (.lottie hoặc .json)" of type {"lottie","json"}${def})`], { timeoutMs: 600000 })
+    const pk = caps().picker
+    if (pk === 'osascript') {
+      const def = withDefault && p.dir && p.dir !== '.' ? ` default location (POSIX file "${p.dir.replace(/"/g, '')}")` : ''
+      return run($, ['osascript', '-e', `POSIX path of (choose file with prompt "Chọn file Lottie (.lottie hoặc .json)" of type {"lottie","json"}${def})`], { timeoutMs: 600000 })
+    }
+    if (pk === 'powershell') {
+      return run($, ['powershell', '-NoProfile', '-STA', '-Command', "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.OpenFileDialog; $d.Filter = 'Lottie (*.lottie;*.json)|*.lottie;*.json|Tất cả|*.*'; if ($d.ShowDialog() -eq 'OK') { $d.FileName }"], { timeoutMs: 600000 })
+    }
+    return run($, ['zenity', '--file-selection', '--title=Chọn file Lottie', '--file-filter=Lottie | *.lottie *.json'], { timeoutMs: 600000 })
   }
   try {
     let r = await ask(true)
-    if (r.exitCode !== 0 && !r.stderr.includes('-128')) r = await ask(false)
+    if (r.exitCode !== 0 && caps().picker === 'osascript' && !r.stderr.includes('-128')) r = await ask(false)
     const path = String(r.stdout).trim()
     if (r.exitCode === 0 && path) {
       R.msg = ''
       R.autoPicked = true
       await update($, prefs, (q: Prefs) => ({ ...q, path, dir: dirname(path) }))
     } else {
-      R.msg = r.stderr.includes('-128') ? 'Đã huỷ chọn file.' : 'Không mở được hộp thoại chọn file: ' + String(r.stderr).slice(0, 140)
+      R.msg = r.exitCode !== 0 && !String(r.stderr).trim() ? 'Đã huỷ chọn file.' : String(r.stderr).includes('-128') ? 'Đã huỷ chọn file.' : 'Không mở được hộp thoại chọn file: ' + String(r.stderr).slice(0, 140)
     }
   } catch (err: Any) {
     R.msg = 'Không mở được hộp thoại chọn file: ' + (err && err.message ? err.message : String(err))
@@ -264,7 +309,7 @@ const bgOf = (p: Prefs) => (p.bg === 'transparent' ? null : p.bg)
 // ---------- lưu PNG / export ----------
 async function savePng($: Any, p: Prefs) {
   if (!R.anim) return
-  if (!caps().chrome) { R.msg = 'Lưu PNG cần Google Chrome hoặc Chromium trên máy này.'; $.ui.invalidate('ui.render'); return }
+  if (!caps().chrome) { R.msg = 'Lưu PNG cần Chrome, Chromium hoặc Edge trên máy này.'; $.ui.invalidate('ui.render'); return }
   try {
     const now = await $.clock.now()
     const f = Math.round(curFrame(now) * 100) / 100
@@ -273,13 +318,13 @@ async function savePng($: Any, p: Prefs) {
     const dir = p.exportDir || dirname(R.loadedPath)
     const tag = (g.name || 'frame').replace(/[^A-Za-z0-9_>.-]+/g, '_')
     const out = `${dir}/${stem(R.loadedPath)}_${tag}_f${Number.isInteger(f) ? f : f.toFixed(1)}.png`
-    const tmp = `/tmp/lottie-lab-${now}.svg`
+    const tmp = `${caps().tmp}/lottie-lab-${now}.svg`
     await $.fs.write(tmp, frameSvg(R.anim, f, lookOf(p), size, bgOf(p)))
-    await $.process.run(['mkdir', '-p', dir])
+    await mkdirp($, dir)
     const h = Math.round((size * R.anim.h) / R.anim.w)
-    const flags = caps().os === 'Darwin' ? [] : ['--no-sandbox']
-    const r = await $.process.run([caps().chrome, '--headless=new', '--disable-gpu', '--hide-scrollbars', ...flags, '--default-background-color=00000000', `--window-size=${size},${h}`, `--screenshot=${out}`, 'file://' + tmp], { timeoutMs: 30000 })
-    await $.process.run(['rm', '-f', tmp])
+    const flags = caps().os === 'Linux' ? ['--no-sandbox'] : []
+    const r = await $.process.run([caps().chrome, '--headless=new', '--disable-gpu', '--hide-scrollbars', ...flags, '--default-background-color=00000000', `--window-size=${size},${h}`, `--screenshot=${out}`, fileUrl(tmp)], { timeoutMs: 30000 })
+    await rmf($, tmp)
     R.msg = (await $.fs.exists(out)) ? `Đã lưu PNG ${size}px, frame ${f}${R.playing ? ' (đang chạy: nên Pause trước để lấy đúng frame)' : ''}: ${out}` : `Lưu PNG thất bại: ${r.stderr.slice(0, 160)}`
   } catch (err: Any) {
     R.msg = 'Lưu PNG lỗi: ' + (err && err.message ? err.message : String(err))
@@ -299,22 +344,21 @@ async function exportFile($: Any, p: Prefs, kind: 'json' | 'lottie') {
       R.msg = 'Đã export JSON: ' + out
     } else {
       const now = await $.clock.now()
-      const tmp = `/tmp/lottie-lab-pack-${now}`
+      const tmp = `${caps().tmp}/lottie-lab-pack-${now}`
       const man = R.manifest ? JSON.parse(JSON.stringify(R.manifest)) : { version: '2', animations: [{ id: R.animId }] }
       man.generator = 'lottie-lab'
       if (p.themeId && man.animations && man.animations[0] && R.themes[p.themeId]) man.animations[0].initialTheme = p.themeId
       await $.fs.write(`${tmp}/manifest.json`, JSON.stringify(man))
       await $.fs.write(`${tmp}/a/${R.animId}.json`, JSON.stringify(baked))
-      const parts = ['manifest.json', 'a']
-      if (R.sm && R.smId) { await $.fs.write(`${tmp}/s/${R.smId}.json`, JSON.stringify(R.sm)); parts.push('s') }
-      const tids = Object.keys(R.themes)
-      for (const t of tids) await $.fs.write(`${tmp}/t/${t}.json`, JSON.stringify(R.themes[t]))
-      if (tids.length) parts.push('t')
+      // liệt kê từng file (không ghi mục thư mục vào zip)
+      const parts = ['manifest.json', `a/${R.animId}.json`]
+      if (R.sm && R.smId) { await $.fs.write(`${tmp}/s/${R.smId}.json`, JSON.stringify(R.sm)); parts.push(`s/${R.smId}.json`) }
+      for (const t of Object.keys(R.themes)) { await $.fs.write(`${tmp}/t/${t}.json`, JSON.stringify(R.themes[t])); parts.push(`t/${t}.json`) }
       const out = `${dir}/${base}.lottie`
-      await $.process.run(['mkdir', '-p', dir])
-      await $.process.run(['rm', '-f', out])
-      const z = await $.process.run(['zip', '-X', '-q', '-r', out, ...parts], { cwd: tmp, timeoutMs: 20000 })
-      await $.process.run(['rm', '-rf', tmp])
+      await mkdirp($, dir)
+      await rmf($, out)
+      const z = await zipWrite($, out, tmp, parts)
+      await rmf($, tmp, true)
       const st = await $.fs.stat(out).catch(() => null)
       R.msg = st ? `Đã export .lottie (${st.size} byte): ${out}` : 'Export .lottie thất bại: ' + z.stderr.slice(0, 160)
     }
@@ -389,6 +433,7 @@ export const register: Register = on => {
     const p: Prefs = await read($, prefs)
     if (!R.caps && !R.capsBusy) { R.capsBusy = true; void detectCaps($) }
     const cp = caps()
+    const mobile = e.surface === 'mobile'
     if (R.filesDir !== p.dir) void refreshFiles($, p.dir)
     if (p.path && R.loadedPath !== p.path && !R.loading) void loadFile($, p.path)
     const set = (patch: Partial<Prefs>) => update($, prefs, (q: Prefs) => ({ ...q, ...patch }))
@@ -420,12 +465,12 @@ export const register: Register = on => {
     const recent: Any[] = [...R.files].sort((x: Any, y: Any) => y.mtime - x.mtime).slice(0, 10)
     const fileGroup = Group('g-file', 'File', (
       <Box flexDirection="column" gap={0}>
-        {Row('file-actions', [...(cp.osascript ? [Act('add', '➕ Thêm file…', () => { void pickFile($, p) })] : []), Act('refresh', '🔄 Làm mới', () => { void refreshFiles($, p.dir) })])}
+        {Row('file-actions', [...(cp.picker ? [Act('add', '➕ Thêm file…', () => { void pickFile($, p) })] : []), Act('refresh', '🔄 Làm mới', () => { void refreshFiles($, p.dir) })])}
         {recent.length > 0
           ? Row('file-list', recent.map((f: Any) => Chip('f:' + f.name, f.name, p.path === p.dir + '/' + f.name, () => { void set({ path: p.dir + '/' + f.name }) })))
-          : <Text dimColor>{cp.osascript ? 'Chưa thấy file .lottie / .json trong thư mục. Bấm ➕ để chọn.' : 'Chưa thấy file .lottie / .json trong thư mục. Mở "Thư mục / dán đường dẫn" bên dưới.'}</Text>}
-        {Toggle('paths', 'Thư mục / dán đường dẫn')}
-        {R.ui.paths ? (
+          : <Text dimColor>{cp.picker ? 'Chưa thấy file .lottie / .json trong thư mục. Bấm ➕ để chọn.' : mobile ? 'Chưa thấy file .lottie / .json trong thư mục làm việc.' : 'Chưa thấy file .lottie / .json trong thư mục. Mở "Thư mục / dán đường dẫn" bên dưới.'}</Text>}
+        {mobile ? null : Toggle('paths', 'Thư mục / dán đường dẫn')}
+        {R.ui.paths && !mobile ? (
           <Box flexDirection="column">
             <Input key="dir" label="Thư mục" value={p.dir} placeholder="/đường/dẫn/thư/mục" onSubmit={(v: string) => { void set({ dir: v.trim() }) }} />
             <Input key="pastepath" label="Đường dẫn file" placeholder="dán rồi Enter" onSubmit={(v: string) => { const t = v.trim(); if (t) void set({ path: t, dir: dirname(t) }) }} />
@@ -522,8 +567,8 @@ export const register: Register = on => {
         Chip('th:', 'Không', p.themeId === '', () => { void set({ themeId: '' }) }),
         ...themeIds.map(t => Chip('th:' + t, t, p.themeId === t, () => { void set({ themeId: t }) }))]))
     }
-    colorKids.push(Toggle('colors', `Chỉnh từng màu (${colors.length})`))
-    if (R.ui.colors) {
+    if (!mobile) colorKids.push(Toggle('colors', `Chỉnh từng màu (${colors.length})`))
+    if (R.ui.colors && !mobile) {
       colors.slice(0, 12).forEach((c: Any) => {
         const eff = (look.colorMap && look.colorMap[c.hex]) || c.hex
         colorKids.push(
@@ -554,9 +599,9 @@ export const register: Register = on => {
     // ----- nhóm Lưu / Export -----
     const exportGroup = Group('g-export', 'Export', (
       <Box flexDirection="column" gap={0}>
-        {Row('export', [Act('ex-json', '⬇ .json', () => { void exportFile($, p, 'json') }), ...(cp.zip ? [Act('ex-lottie', '⬇ .lottie', () => { void exportFile($, p, 'lottie') })] : [])])}
-        {Toggle('save', 'Thư mục lưu, cỡ PNG')}
-        {R.ui.save ? (
+        {Row('export', [Act('ex-json', '⬇ .json', () => { void exportFile($, p, 'json') }), ...(cp.write ? [Act('ex-lottie', '⬇ .lottie', () => { void exportFile($, p, 'lottie') })] : [])])}
+        {mobile ? null : Toggle('save', 'Thư mục lưu, cỡ PNG')}
+        {R.ui.save && !mobile ? (
           <Box flexDirection="column">
             <Input key="exdir" label="Thư mục" value={p.exportDir} placeholder={dirname(R.loadedPath)} onSubmit={(v: string) => { void set({ exportDir: v.trim() }) }} />
             <Input key="pngsize" label="Cỡ PNG (px)" value={String(p.size)} onSubmit={(v: string) => { const n = parseInt(v, 10); if (n > 0) void set({ size: Math.min(4096, n) }) }} />
