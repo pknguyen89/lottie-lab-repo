@@ -1,0 +1,5 @@
+{
+  "name": "lottie-lab",
+  "owner": { "name": "Lottie Lab" },
+  "plugins": [{ "name": "lottie-lab", "source": "./" }]
+}

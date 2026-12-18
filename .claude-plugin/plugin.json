@@ -1,0 +1,1 @@
+{ "name": "lottie-lab", "version": "0.1.0", "description": "Panel xem trực tiếp anim Lottie / dotLottie: chuyển state, màu / theme, play / pause / loop, lưu PNG, export .json / .lottie, kiểm trên dotlottie web / iOS / Android", "types": "./types/index.d.ts" }
