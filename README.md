@@ -15,10 +15,10 @@ Nút nào máy không chạy được (chọn file bằng hộp thoại, lưu PN
 Gõ ở prompt của một phiên terminal:
 
 ```
-/plugin install lottie-lab --marketplace <owner>/<repo>
+/plugin install lottie-lab --marketplace pknguyen89/lottie-lab-repo
 ```
 
-Hoặc từ shell: `claude plugin install lottie-lab --marketplace <owner>/<repo>`. Trong app desktop: dấu + cạnh ô nhập, Plugins, Add marketplace với `<owner>/<repo>`, rồi Add plugin.
+Hoặc từ shell: `claude plugin install lottie-lab --marketplace pknguyen89/lottie-lab-repo`. Trong app desktop: dấu + cạnh ô nhập, Plugins, Add marketplace với `pknguyen89/lottie-lab-repo`, rồi Add plugin.
 
 Sau khi cài, mở panel bằng `/lottie-lab` hoặc `/lottie-lab <đường dẫn file>`.
 
